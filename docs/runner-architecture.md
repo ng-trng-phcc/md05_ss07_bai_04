@@ -20,7 +20,9 @@ SS08 Exercise 01 completed real legacy failure/fixed-DooD CI and retained its us
 
 Guest observed: Ubuntu 24.04, 2 vCPU, 2 GiB RAM, 19 GiB root filesystem (~12 GiB free initially), Docker Engine 29.10.2, Compose v5.8.1. It is not a libvirt-managed domain; absence from `virsh list` does not mean missing infrastructure. `rikkei-staging` remains shut off and untouched. No new VM, resource allocation, workstation package/service or desktop config changes.
 
-At preflight, another SS08 Exercise 02 process was using this guest for image extraction/runtime inspection. Runner deployment must wait for safe exclusive socket access; absence of running containers alone is insufficient to establish this.
+At preflight, another SS08 Exercise 02 process was using this guest for image extraction/runtime inspection. Deployment was deferred until that process ended. The dedicated runner was then deployed only after the guest showed no active competing Docker/Gradle/runner process.
+
+Implementation verification: the repository API reported runner ID `2`, name `quickbite-restaurant-ss07-bai04`, status `online`, `busy=false`, labels `self-hosted`, `Linux`, `X64`, `quickbite-restaurant-ci`. The successful job metadata independently returned `runner_id=2` and the same name.
 
 ## Two different volume purposes — why not the same configuration?
 

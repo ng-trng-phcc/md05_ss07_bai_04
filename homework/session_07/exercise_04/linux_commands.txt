@@ -59,3 +59,137 @@ agent-browser skills get core
 # Official documentation and exact action.yml were fetched read-only over HTTPS;
 # reference URLs and findings are in docs/research-notes.md.
 # No registration, deployment, workflow, screenshot or Release commands executed yet.
+# The comment above records status at the end of the initial preparation phase;
+# the chronological sections below document subsequent actual execution.
+
+[GUEST — deployment and runtime verification]
+ssh rikkei-ci-runner 'mkdir -p ~/ss07-bai-04; ...'
+tar -cf /tmp/opencode/ss07-bai04/runner-deployment.tar runner scripts docker-compose.yml .env.example
+scp /tmp/opencode/ss07-bai04/runner-deployment.tar rikkei-ci-runner:~/ss07-bai-04/
+ssh rikkei-ci-runner 'cd ~/ss07-bai-04; tar -xf runner-deployment.tar; cp .env.example .env; chmod 600 .env; sudo -n docker compose config -q; sudo -n docker compose build runner'
+# Result: image rikkei-ss07-bai04-runner:1.0 built; official runner tar checksum passed.
+gh api --method POST repos/ng-trng-phcc/md05_ss07_bai_04/actions/runners/registration-token --jq .token | ssh rikkei-ci-runner 'cd ~/ss07-bai-04; bash scripts/register-runner.sh'
+gh api repos/ng-trng-phcc/md05_ss07_bai_04/actions/runners --jq '{total_count,runners:[.runners[]|{id,name,status,busy,os,labels:[.labels[].name]}]}'
+ssh rikkei-ci-runner 'cd ~/ss07-bai-04; bash scripts/verify-runner.sh'
+# Result: runner ID 2 online; non-root uid=10001; supplementary group 988; Privileged=false;
+# same Docker daemon ID 256fb1a1-4360-48eb-8958-13a79a2ccb94; work volume writable at /opt/actions-runner/_work.
+
+[WORKSTATION — implementation remote CI]
+git push -u origin main
+gh run list --repo ng-trng-phcc/md05_ss07_bai_04 --branch main --limit 10
+gh run watch 51790274930 --repo ng-trng-phcc/md05_ss07_bai_04 --exit-status --interval 5
+gh run view 51790274930 --repo ng-trng-phcc/md05_ss07_bai_04 --json status,conclusion,jobs,headSha,url
+gh api repos/ng-trng-phcc/md05_ss07_bai_04/actions/runs/51790274930/jobs
+gh run view 51790274930 --repo ng-trng-phcc/md05_ss07_bai_04 --log
+gh run download 51790274930 --repo ng-trng-phcc/md05_ss07_bai_04 --name restaurant-service-artifact --dir /tmp/opencode/ss07-bai04/artifact-initial
+# Verified implementation job: runner_id=2, runner_name=quickbite-restaurant-ss07-bai04, success;
+# Java 17.0.21.1, Gradle 9.5.1, Docker 29.10.2, bootJar success;
+# remote JAR SHA-256 80595d7402091a60114a374f941c75c5745625d8cb863bf3746e77e1e2ced18a;
+# artifact ID 17850477202.
+sha256sum /tmp/opencode/ss07-bai04/artifact-initial/restaurant-service.jar
+python3 - <<'PY'
+from zipfile import ZipFile
+from pathlib import Path
+p=Path('/tmp/opencode/ss07-bai04/artifact-initial/restaurant-service.jar')
+with ZipFile(p) as z:
+    names=z.namelist()
+    assert 'META-INF/MANIFEST.MF' in names
+    assert 'BOOT-INF/classes/com/quickbite/restaurant_service/RestaurantServiceApplication.class' in names
+    print('valid ZIP/JAR: yes; main class: present; BOOT-INF/lib entries:', sum(n.startswith('BOOT-INF/lib/') for n in names), '; entries:', len(names))
+PY
+# Result: 62,542,716-byte JAR; downloaded SHA-256 exactly matches remote CI hash;
+# valid archive, manifest/main class present, 101 library entries, 258 total entries.
+
+[WORKSTATION — local configuration validation and Git initialization, before push]
+git init -b main
+git config --local user.name ng.trgg.phcc
+git config --local user.email phuockt04062005@gmail.com
+git remote add origin git@github.com:ng-trng-phcc/md05_ss07_bai_04.git
+bash -n runner/entrypoint.sh scripts/register-runner.sh scripts/remove-runner.sh scripts/verify-runner.sh
+REPO_URL=https://github.com/ng-trng-phcc/md05_ss07_bai_04 RUNNER_NAME=quickbite-restaurant-ss07-bai04 RUNNER_LABELS=quickbite-restaurant-ci DOCKER_SOCKET_GID=988 docker compose config -q
+./gradlew -I ci/java17.init.gradle help --no-daemon
+# First init-script draft failed because rootProject was not available;
+# projectsEvaluated callback fixed evaluation. Configuration help passed locally.
+# This was not a Java 17 local bootJar claim: workstation Java remains 21.
+git add .
+git commit -m '25-12-26 | md05_ss07_bài_04 | configure self-hosted runner CI'
+
+[GUEST / CONTAINER — idle-only persistence check after successful implementation run]
+# API confirmed runner_id 2 online, busy:false; run 51790274930 completed/success.
+printf 'assignment=md05_ss07_bai_04\nwork_volume=rikkei-ss07-bai04_runner-work\n' | sudo -n docker exec -i rikkei-ss07-bai04-runner tee /opt/actions-runner/_work/ss07-bai04-persistence-check.txt
+sudo -n docker exec rikkei-ss07-bai04-runner stat -c '%U:%G %s %n' /opt/actions-runner/_work/ss07-bai04-persistence-check.txt
+sudo -n docker compose up -d --force-recreate runner
+sudo -n docker exec rikkei-ss07-bai04-runner cat /opt/actions-runner/_work/ss07-bai04-persistence-check.txt
+sudo -n docker exec rikkei-ss07-bai04-runner docker info --format 'daemon={{.ID}} {{.ServerVersion}}'
+sudo -n docker exec rikkei-ss07-bai04-runner rm /opt/actions-runner/_work/ss07-bai04-persistence-check.txt
+# Marker survived; daemon ID unchanged; registration returned online/idle.
+
+[WORKSTATION — authentic evidence on Hyprland workspace 13]
+# Hyprland 0.57 uses Lua dispatcher construction + hl.dispatch to EXECUTE it.
+# Initial traditional dispatch attempts failed without changing configuration.
+hyprctl eval 'hl.dispatch(hl.dsp.focus({workspace="13"}))'
+# Workspace 12 belongs to SS08 bai02 and was not used for our screenshots.
+# Dedicated browser: localhost-only CDP 9314, task-specific profile under /tmp/opencode/ss07-bai04/browser.
+# Existing GitHub browser session imported securely from the user's authorized local
+# browser profile; no cookie values, tokens, passwords or private keys printed.
+agent-browser --session ss07-bai04-dedicated open https://github.com/ng-trng-phcc/md05_ss07_bai_04/settings/actions/runners
+agent-browser --session ss07-bai04-dedicated wait --text quickbite-restaurant-ss07-bai04
+agent-browser --session ss07-bai04-dedicated snapshot
+agent-browser --session ss07-bai04-dedicated screenshot homework/session_07/exercise_04/03_registered_runner_idle.png
+# Actual page: Idle, correct name, self-hosted/Linux/X64/custom label.
+agent-browser --session ss07-bai04-dedicated open https://github.com/ng-trng-phcc/md05_ss07_bai_04/actions/runs/51790274930
+agent-browser --session ss07-bai04-dedicated wait --text Success
+agent-browser --session ss07-bai04-dedicated screenshot --full homework/session_07/exercise_04/07_github_actions_success.png
+# Kitty terminal launched with task-only runtime remote-control socket; no existing config changed.
+# Each numbered capture command was run IN the real terminal, then grim captured eDP-1.
+# 01: cat .env.example; cat docker-compose.yml
+# 02 (guest): sudo docker compose ps; inspect Privileged/User/State; sanitized listener logs
+# 04 (container): whoami; id; docker --version; docker info; stat socket
+# 05 (guest/container): docker inspect mounts; volume inspect; pwd; test -w _work; stat _work
+# 06 (workstation): sed -n '16,66p' .github/workflows/ci.yml
+# 08 (workstation): gh api .../actions/runs/51790274930/jobs and .../actions/runners
+# 09 (workstation): selected unmodified lines of gh run view --log for compileJava/bootJar/JAR
+# 10 (workstation): gh api .../artifacts; sha256sum/stat downloaded JAR; ZIP CRC/manifest/class version
+grim -o eDP-1 homework/session_07/exercise_04/01_runner_docker_compose.png
+grim -o eDP-1 homework/session_07/exercise_04/02_runner_container_running.png
+grim -o eDP-1 homework/session_07/exercise_04/04_runner_docker_access.png
+grim -o eDP-1 homework/session_07/exercise_04/05_runner_workspace_volume.png
+grim -o eDP-1 homework/session_07/exercise_04/06_self_hosted_ci_workflow.png
+grim -o eDP-1 homework/session_07/exercise_04/08_runner_label_routing_verified.png
+grim -o eDP-1 homework/session_07/exercise_04/09_restaurant_service_build_success.png
+grim -o eDP-1 homework/session_07/exercise_04/10_restaurant_service_artifact.png
+# Actual photos contain only task terminal/browser content. No OpenCode/agent window captured.
+# Python ZIP verification: main class major=61, manifest Build-Jdk-Spec=17; all CRC checks pass.
+
+[GITHUB ACTIONS — actual implementation job 160109782363, in workflow order]
+# actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803, persist-credentials:false
+echo "Runner: $RUNNER_NAME"
+echo "OS: $RUNNER_OS"
+echo "Architecture: $RUNNER_ARCH"
+test "$RUNNER_NAME" = quickbite-restaurant-ss07-bai04
+test "$RUNNER_OS" = Linux
+test "$RUNNER_ARCH" = X64
+hostname
+whoami
+id
+test -w /opt/actions-runner/_work
+docker info
+# setup-java@b6effb05e454b25005698d916606bdc6ffcbf961, Temurin java-version 17
+chmod +x ./gradlew
+java -version
+test "$(java -XshowSettings:properties -version 2>&1 | awk '/java.specification.version =/{print $3}')" = 17
+./gradlew --version
+./gradlew --no-daemon --max-workers=2 -I ci/java17.init.gradle clean bootJar
+ls -lh build/libs/
+test -s build/libs/restaurant-service.jar
+jar tf build/libs/restaurant-service.jar > "$RUNNER_TEMP/restaurant-jar-entries.txt"
+grep -Fx 'BOOT-INF/classes/com/quickbite/restaurant_service/RestaurantServiceApplication.class' "$RUNNER_TEMP/restaurant-jar-entries.txt"
+unzip -p build/libs/restaurant-service.jar META-INF/MANIFEST.MF
+sha256sum build/libs/restaurant-service.jar
+# upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9, restaurant-service-artifact, retention 3 days
+
+[POST-FINAL-COMMIT RECORD LOCATION]
+# This tracked file stops before the final submission commit to avoid recursive commits.
+# The actual final HEAD run, final artifact hash, exact cleanup commands/results,
+# Release asset verification and unauthenticated PUBLIC accessibility checks are recorded
+# in the tagged Release notes and final report AFTER they execute. No post-deregister push.
