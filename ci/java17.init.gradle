@@ -1,0 +1,18 @@
+// Explicit CI-only override: preserve the approved original build.gradle verbatim.
+// Original toolchain = 21; this exercise compiles with JDK 17 and --release 17.
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+
+gradle.projectsEvaluated {
+    gradle.rootProject.allprojects { project ->
+        project.plugins.withId('java') {
+            project.java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+            project.tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                options.release = 17
+                doFirst {
+                    println "Verified CI compiler: ${javaCompiler.get().metadata.languageVersion}"
+                    assert javaCompiler.get().metadata.languageVersion.asInt() == 17
+                }
+            }
+        }
+    }
+}

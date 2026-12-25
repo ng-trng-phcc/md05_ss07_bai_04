@@ -1,0 +1,31 @@
+name: rikkei-ss07-bai04
+
+services:
+  runner:
+    build:
+      context: ./runner
+    image: rikkei-ss07-bai04-runner:1.0
+    container_name: rikkei-ss07-bai04-runner
+    init: true
+    stop_grace_period: 60s
+    environment:
+      REPO_URL: "${REPO_URL:?Set REPO_URL}"
+      RUNNER_NAME: "${RUNNER_NAME:?Set RUNNER_NAME}"
+      RUNNER_LABELS: "${RUNNER_LABELS:?Set RUNNER_LABELS}"
+      RUNNER_WORKDIR: "${RUNNER_WORKDIR:-_work}"
+      RUNNER_MANUALLY_TRAP_SIG: "1"
+    group_add:
+      - "${DOCKER_SOCKET_GID:?Set actual isolated host socket GID}"
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind:
+          create_host_path: false
+      - runner-work:/opt/actions-runner/_work
+      - runner-auth:/runner-auth
+    restart: unless-stopped
+
+volumes:
+  runner-work:
+  runner-auth:

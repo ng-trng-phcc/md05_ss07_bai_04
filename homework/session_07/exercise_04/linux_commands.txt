@@ -1,0 +1,61 @@
+Module 05 / Session 07 / Exercise 04 — chronological executed commands
+Secrets omitted. WORKSTATION=openSUSE; GUEST=isolated Ubuntu; CONTAINER=runner.
+
+[WORKSTATION — preflight]
+git --version
+gh --version
+gh auth status
+gh api user --jq .login
+free -h
+df -h /home/white_ember /tmp/opencode
+virsh -c qemu:///system list --all
+virsh -c qemu:///session list --all
+gh repo view ng-trng-phcc/md05_ss07_bai_04 --json nameWithOwner,visibility,url
+# Destination absent at initial preflight; active account ng-trng-phcc.
+git -C /home/white_ember/DevOps-Lab/md05_ss08_bai_01 status --short --branch
+ps -eo pid,etimes,args
+# Observed running user-owned QEMU rikkei-ci-runner and active SS08 bai02 SSH process.
+
+[WORKSTATION — source provenance, original read-only]
+cd /home/white_ember/Downloads/Backup_OS/DevOps-Lab/md05_ss05_bai_04
+git remote -v
+git rev-parse HEAD
+git status --short -- restaurant-service
+git cat-file -t 5734a76ee28cc9a4fd164294fc3ac2b0080b2b9a
+git ls-tree 5734a76ee28cc9a4fd164294fc3ac2b0080b2b9a restaurant-service
+git ls-tree -r --name-only 5734a76ee28cc9a4fd164294fc3ac2b0080b2b9a restaurant-service
+mkdir -p /home/white_ember/DevOps-Lab/md05_ss07_bai_04 /tmp/opencode/ss07-bai04/research /tmp/opencode/ss07-bai04/artifact-initial /tmp/opencode/ss07-bai04/artifact-final
+git archive 5734a76ee28cc9a4fd164294fc3ac2b0080b2b9a restaurant-service/build.gradle restaurant-service/settings.gradle restaurant-service/gradlew restaurant-service/gradlew.bat restaurant-service/gradle restaurant-service/src restaurant-service/.gitattributes | tar -x --strip-components=1 -C /home/white_ember/DevOps-Lab/md05_ss07_bai_04
+
+[GUEST via ssh -o BatchMode=yes -o ConnectTimeout=10 rikkei-ci-runner — read-only preflight]
+hostname
+hostname -I
+uptime
+nproc
+free -h
+df -h /
+sudo -n systemctl is-active docker
+sudo -n docker version --format '{{.Server.Version}}'
+sudo -n docker compose version
+sudo -n stat -c '%F %U:%G %a %g %n' /var/run/docker.sock
+sudo -n docker ps -a --format '{{.Names}} | {{.Image}} | {{.Status}}'
+sudo -n docker image ls --format '{{.Repository}}:{{.Tag}} | {{.Size}}'
+sudo -n docker volume ls --format '{{.Name}}'
+ps -eo pid,etimes,comm | grep -E 'docker|gradle|java|Runner|bash'
+
+[WORKSTATION — existing runner/API and official release/action research]
+gh api repos/ng-trng-phcc/md05_ss08_bai_01/actions/runners --jq '{total_count, runners:[.runners[]|{id,name,status,busy,labels:[.labels[].name]}]}'
+gh api repos/ng-trng-phcc/md05_ss08_bai_02/actions/runs --jq '[.workflow_runs[]|select(.status != "completed")|{id,name,status,head_sha}]'
+# SS08 bai02 API unavailable (404 at this time); not treated as proof of inactivity.
+gh api repos/actions/runner/releases/tags/v2.339.1
+gh api repos/actions/checkout/git/ref/tags/v6 --jq .object
+gh api repos/actions/setup-java/git/ref/tags/v5 --jq .object
+gh api repos/actions/upload-artifact/git/ref/tags/v7 --jq .object
+gh api repos/actions/checkout/releases/latest --jq '{tag_name,published_at}'
+gh api repos/actions/setup-java/releases/latest --jq '{tag_name,published_at}'
+gh api repos/actions/upload-artifact/releases/latest --jq '{tag_name,published_at}'
+hyprctl -j workspaces
+agent-browser skills get core
+# Official documentation and exact action.yml were fetched read-only over HTTPS;
+# reference URLs and findings are in docs/research-notes.md.
+# No registration, deployment, workflow, screenshot or Release commands executed yet.

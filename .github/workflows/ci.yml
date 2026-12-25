@@ -1,0 +1,79 @@
+name: Restaurant Service Self-hosted CI
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restaurant-self-hosted-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Restaurant Service
+    runs-on: [self-hosted, linux, x64, quickbite-restaurant-ci]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash --noprofile --norc -euo pipefail {0}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify runner identity
+        run: |
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $RUNNER_OS"
+          echo "Architecture: $RUNNER_ARCH"
+          test "$RUNNER_NAME" = quickbite-restaurant-ss07-bai04
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          hostname
+          whoami
+          id
+          test -w /opt/actions-runner/_work
+
+      - name: Verify Docker daemon access
+        run: docker info
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Grant Gradle Wrapper permission
+        run: chmod +x ./gradlew
+
+      - name: Verify Java and Gradle
+        run: |
+          java -version
+          test "$(java -XshowSettings:properties -version 2>&1 | awk '/java.specification.version =/{print $3}')" = 17
+          ./gradlew --version
+
+      - name: Build Restaurant Service
+        # 2 vCPU / 2 GiB reused guest. Preserve original build; explicit JDK 17 override.
+        run: ./gradlew --no-daemon --max-workers=2 -I ci/java17.init.gradle clean bootJar
+
+      - name: Verify generated JAR
+        run: |
+          ls -lh build/libs/
+          test -s build/libs/restaurant-service.jar
+          jar tf build/libs/restaurant-service.jar > "$RUNNER_TEMP/restaurant-jar-entries.txt"
+          grep -Fx 'BOOT-INF/classes/com/quickbite/restaurant_service/RestaurantServiceApplication.class' "$RUNNER_TEMP/restaurant-jar-entries.txt"
+          unzip -p build/libs/restaurant-service.jar META-INF/MANIFEST.MF
+          sha256sum build/libs/restaurant-service.jar
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: restaurant-service-artifact
+          path: build/libs/restaurant-service.jar
+          retention-days: 3
+          if-no-files-found: error
